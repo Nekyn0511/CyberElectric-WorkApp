@@ -1,0 +1,6 @@
+{
+  "appId": "com.cyberelectric.workapp",
+  "appName": "Cyber Electric WorkApp",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
