@@ -1,170 +1,214 @@
+import "./styles.css";
+import InspectionPage from "./pages/Inspection";
+import HistoryPage from "./pages/History";
+
 import React, { useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ClipboardCheck, Home, FileText, Wrench, Users, Building2, Calculator, BookOpen, Settings, Zap, PlusCircle, BarChart3 } from 'lucide-react'
+import { Home, ClipboardCheck, Users, Building2, FileText, Wrench, Trash2, Edit3, Save, PlusCircle, Download } from 'lucide-react'
+import jsPDF from 'jspdf'
 import './styles.css'
 import logo from './assets/logo.png'
 
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
+const load = (key, fallback=[]) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback))
+const store = (key, value) => localStorage.setItem(key, JSON.stringify(value))
+
+const emptyClient = { id:'', name:'', company:'', phone:'', email:'', notes:'' }
+const emptyProperty = { id:'', clientId:'', name:'', address:'', type:'Bodega', supply:'Trifásico 380/220 V', notes:'' }
+const emptyInspection = {
+  id:'', clientId:'', propertyId:'', date:new Date().toISOString().slice(0,10),
+  fault:'Baja de voltaje', checks:{}, measurements:{}, diagnosis:'', recommendations:'', risk:'🟡 Medio'
+}
+
+const checklist = ['Tablero revisado','Automáticos revisados','Diferencial revisado','Bornes revisados','Neutro revisado','Tierra revisada','Fotografías tomadas','Cliente informado']
+const measureKeys = ['L1-L2','L2-L3','L3-L1','L1-N','L2-N','L3-N','Corriente L1','Corriente L2','Corriente L3']
+
 function App(){
   const [tab,setTab]=useState('dashboard')
-  const greeting=useMemo(()=>{
-    const h=new Date().getHours()
-    if(h<12)return 'Buenos días'
-    if(h<20)return 'Buenas tardes'
-    return 'Buenas noches'
-  },[])
+  const [clients,setClients]=useState(()=>load('ce_clients'))
+  const [properties,setProperties]=useState(()=>load('ce_properties'))
+  const [inspections,setInspections]=useState(()=>load('ce_inspections'))
+
+  const saveClients=(x)=>{setClients(x);store('ce_clients',x)}
+  const saveProperties=(x)=>{setProperties(x);store('ce_properties',x)}
+  const saveInspections=(x)=>{setInspections(x);store('ce_inspections',x)}
+
   return <div className="appShell">
     <main className="appContent">
-      {tab==='dashboard'&&<Dashboard greeting={greeting} setTab={setTab}/>}
-      {tab==='inspection'&&<InspectionQuick/>}
-      {tab==='clients'&&<Placeholder title="Clientes" icon={<Users/>} description="Clientes, corredoras y contactos."/>}
-      {tab==='properties'&&<Placeholder title="Propiedades" icon={<Building2/>} description="Historial por inmueble y estado eléctrico."/>}
-      {tab==='history'&&<Placeholder title="Historial" icon={<FileText/>} description="Inspecciones guardadas en el dispositivo."/>}
-      {tab==='technical'&&<TechnicalGuide/>}
-      {tab==='library'&&<Library/>}
-      {tab==='calculators'&&<Calculators/>}
-      {tab==='settings'&&<Placeholder title="Configuración" icon={<Settings/>} description="Datos de Cyber Electric y preferencias."/>}
+      {tab==='dashboard'&&<Dashboard setTab={setTab} clients={clients} properties={properties} inspections={inspections}/>}
+      {tab==='clients'&&<Clients clients={clients} saveClients={saveClients}/>}
+      {tab==='properties'&&<Properties clients={clients} properties={properties} saveProperties={saveProperties}/>}
+      {tab==="inspection"&&(
+    <InspectionPage
+        clients={clients}
+        properties={properties}
+        inspections={inspections}
+        saveInspections={saveInspections}
+    />
+)}
+      {tab==="history"&&(
+    <HistoryPage
+        clients={clients}
+        properties={properties}
+        inspections={inspections}
+    />
+)}
+      {tab==='technical'&&<Technical/>}
     </main>
     <BottomNav tab={tab} setTab={setTab}/>
   </div>
 }
 
-function Dashboard({greeting,setTab}){
-  return <section className="screen dashboard">
-    <div className="circuitGlow"></div>
+function Dashboard({setTab, clients, properties, inspections}){
+  return <section className="screen">
     <header className="brandHeader">
-      <img src={logo} className="brandLogo" alt="Cyber Electric"/>
-      <div><h1>CYBER <span>ELECTRIC</span></h1><p>WorkApp v0.3 · Terreno</p></div>
+      <img src={logo} className="brandLogo"/>
+      <div><h1>CYBER <span>ELECTRIC</span></h1><p>WorkApp v0.4 funcional</p></div>
     </header>
-    <section className="welcomeCard">
-      <div><span className="eyebrow">{greeting}, Nelson 👋</span><h2>Listo para inspeccionar</h2><p>Mediciones, checklist, calculadora y biblioteca RIC para terreno.</p></div>
-      <div className="pulseBolt"><Zap/></div>
-    </section>
-    <section className="statsGrid">
-      <StatCard label="Inspecciones" value="0"/><StatCard label="Clientes" value="0"/><StatCard label="Propiedades" value="0"/><StatCard label="Informes" value="0"/>
-    </section>
-    <button className="primaryAction" onClick={()=>setTab('inspection')}><PlusCircle/><span>Nueva inspección</span></button>
-    <section className="moduleGrid">
-      <ModuleCard icon={<Calculator/>} title="Calculadora" subtitle="Potencia y corriente" onClick={()=>setTab('calculators')}/>
-      <ModuleCard icon={<BookOpen/>} title="Biblioteca RIC" subtitle="Regulación chilena" onClick={()=>setTab('library')}/>
-      <ModuleCard icon={<Users/>} title="Clientes" subtitle="Contactos y corredoras" onClick={()=>setTab('clients')}/>
-      <ModuleCard icon={<Building2/>} title="Propiedades" subtitle="Historial por inmueble" onClick={()=>setTab('properties')}/>
-      <ModuleCard icon={<FileText/>} title="Historial" subtitle="Servicios realizados" onClick={()=>setTab('history')}/>
-      <ModuleCard icon={<Settings/>} title="Ajustes" subtitle="Datos de empresa" onClick={()=>setTab('settings')}/>
-    </section>
-    <section className="statusPanel"><BarChart3/><div><b>Modo visita cliente</b><p>Usa Nueva inspección + Calculadora + Biblioteca RIC para la visita de mañana.</p></div></section>
-  </section>
-}
-
-function InspectionQuick(){
-  return <section className="screen">
-    <header className="simpleHeader"><ClipboardCheck/><div><h2>Inspección rápida</h2><p>Checklist para visita de terreno</p></div></header>
-    <article className="guideCard">
-      <h3>Datos y falla</h3>
-      <label><span>Cliente / Empresa</span><input placeholder="Nombre del cliente"/></label>
-      <label><span>Dirección</span><input placeholder="Dirección de la propiedad"/></label>
-      <label><span>Falla reportada</span><select><option>Baja de voltaje</option><option>Motor no parte</option><option>Disparo diferencial</option><option>Disparo automático</option><option>Sin energía</option><option>Otro</option></select></label>
-    </article>
-    <article className="guideCard">
-      <h3>Mediciones principales</h3>
-      <div className="measureGrid">
-        {['L1-L2','L2-L3','L3-L1','L1-N','L2-N','L3-N'].map(x=><label key={x}><span>{x} V</span><input type="number" placeholder="Voltaje"/></label>)}
-        {['L1','L2','L3'].map(x=><label key={x}><span>Corriente {x} A</span><input type="number" placeholder="Amp"/></label>)}
-      </div>
-    </article>
-    <article className="guideCard">
-      <h3>Diagnóstico</h3>
-      <label><span>Observaciones</span><textarea placeholder="Ej: caída de tensión al arranque, revisar bornes y alimentador"></textarea></label>
-      <label><span>Recomendaciones</span><textarea placeholder="Ej: reapriete, revisar calibre conductor, evaluar partida suave"></textarea></label>
-    </article>
-  </section>
-}
-
-function Calculators(){
-  const [mode,setMode]=useState('tri')
-  const [kw,setKw]=useState('')
-  const [v,setV]=useState('380')
-  const [fp,setFp]=useState('0.85')
-  const [eff,setEff]=useState('0.9')
-  const [hp,setHp]=useState('')
-  const [monoKw,setMonoKw]=useState('')
-  const [monoV,setMonoV]=useState('220')
-  const [monoFp,setMonoFp]=useState('0.9')
-
-  const triAmp = calcTri(kw,v,fp,eff)
-  const hpKw = hp ? (Number(hp)*0.746).toFixed(2) : ''
-  const monoAmp = calcMono(monoKw,monoV,monoFp)
-
-  return <section className="screen">
-    <header className="simpleHeader"><Calculator/><div><h2>Calculadoras</h2><p>Herramientas rápidas para terreno</p></div></header>
-
-    <div className="tabs">
-      <button className={mode==='tri'?'active':''} onClick={()=>setMode('tri')}>Trifásico</button>
-      <button className={mode==='mono'?'active':''} onClick={()=>setMode('mono')}>Monofásico</button>
-      <button className={mode==='hp'?'active':''} onClick={()=>setMode('hp')}>HP → kW</button>
+    <div className="welcomeCard">
+      <div><span className="eyebrow">Listo para terreno ⚡</span><h2>Hola Nelson</h2><p>Listos para una nueva inspección eléctrica.</p></div>
     </div>
-
-    {mode==='tri'&&<article className="guideCard">
-      <h3>Corriente trifásica aproximada</h3>
-      <label><span>Potencia kW</span><input value={kw} onChange={e=>setKw(e.target.value)} type="number" placeholder="Ej: 11"/></label>
-      <label><span>Voltaje fase-fase</span><input value={v} onChange={e=>setV(e.target.value)} type="number"/></label>
-      <label><span>Factor de potencia</span><input value={fp} onChange={e=>setFp(e.target.value)} type="number" step="0.01"/></label>
-      <label><span>Eficiencia</span><input value={eff} onChange={e=>setEff(e.target.value)} type="number" step="0.01"/></label>
-      <div className="resultBox"><b>{triAmp || '--'} A</b><span>Resultado aproximado</span></div>
-      <p className="note">Úsalo como referencia inicial. Verifica siempre placa del equipo y normativa aplicable.</p>
-    </article>}
-
-    {mode==='mono'&&<article className="guideCard">
-      <h3>Corriente monofásica aproximada</h3>
-      <label><span>Potencia kW</span><input value={monoKw} onChange={e=>setMonoKw(e.target.value)} type="number" placeholder="Ej: 2.2"/></label>
-      <label><span>Voltaje</span><input value={monoV} onChange={e=>setMonoV(e.target.value)} type="number"/></label>
-      <label><span>Factor de potencia</span><input value={monoFp} onChange={e=>setMonoFp(e.target.value)} type="number" step="0.01"/></label>
-      <div className="resultBox"><b>{monoAmp || '--'} A</b><span>Resultado aproximado</span></div>
-    </article>}
-
-    {mode==='hp'&&<article className="guideCard">
-      <h3>Conversión HP a kW</h3>
-      <label><span>HP</span><input value={hp} onChange={e=>setHp(e.target.value)} type="number" placeholder="Ej: 15"/></label>
-      <div className="resultBox"><b>{hpKw || '--'} kW</b><span>1 HP ≈ 0,746 kW</span></div>
-    </article>}
+    <div className="statsGrid">
+      <Stat label="Clientes" value={clients.length}/>
+      <Stat label="Propiedades" value={properties.length}/>
+      <Stat label="Inspecciones" value={inspections.length}/>
+      <Stat label="Informes" value={inspections.length}/>
+    </div>
+    <button className="primaryAction" onClick={()=>setTab('inspection')}><PlusCircle/> Nueva inspección</button>
+    <div className="moduleGrid">
+      <Card icon={<Users/>} title="Clientes" subtitle="Crear, editar, eliminar" onClick={()=>setTab('clients')}/>
+      <Card icon={<Building2/>} title="Propiedades" subtitle="Vinculadas a cliente" onClick={()=>setTab('properties')}/>
+      <Card icon={<ClipboardCheck/>} title="Inspección" subtitle="Checklist y mediciones" onClick={()=>setTab('inspection')}/>
+      <Card icon={<FileText/>} title="Historial" subtitle="Ver informes guardados" onClick={()=>setTab('history')}/>
+    </div>
   </section>
 }
 
-function Library(){
-  const topics=[
-    {title:'Reglamento DS N°8 / RIC', body:'Marco de seguridad para instalaciones de consumo eléctrico en Chile. Úsalo como referencia general y confirma detalles en SEC/LeyChile antes de emitir certificados o proyectos.'},
-    {title:'RIC N°02 Tableros', body:'Requisitos de seguridad para tableros eléctricos: identificación, protecciones, accesibilidad, operación segura y ordenamiento.'},
-    {title:'RIC N°03 Alimentadores', body:'Requisitos para alimentadores y subalimentadores. Útil al revisar caída de tensión, capacidad de conductores y demanda.'},
-    {title:'RIC N°04 Conductores', body:'Conductores, materiales y canalizaciones. Útil al revisar sección, aislación, canalización y condiciones de instalación.'},
-    {title:'RIC N°05 Medidas de protección', body:'Protección contra tensiones peligrosas y descargas eléctricas. Relevante para diferenciales, protecciones y seguridad de usuarios.'},
-    {title:'RIC N°06 Puesta a tierra', body:'Sistemas de puesta a tierra, enlaces equipotenciales y protección contra contactos indirectos.'},
-    {title:'Checklist baja de voltaje', body:'Medir sin carga y con carga. Si cae una fase: revisar borne, conductor o protección. Si caen todas: revisar demanda, acometida o corriente de arranque.'}
+function Clients({clients, saveClients}){
+  const [form,setForm]=useState(emptyClient)
+  const [search,setSearch]=useState('')
+  const edit=(c)=>setForm(c)
+  const del=(id)=>confirm('¿Eliminar cliente?') && saveClients(clients.filter(c=>c.id!==id))
+  const submit=()=>{
+    if(!form.name.trim()) return alert('Ingresa nombre del cliente')
+    const item={...form,id:form.id||uid()}
+    const next=form.id?clients.map(c=>c.id===form.id?item:c):[item,...clients]
+    saveClients(next); setForm(emptyClient)
+  }
+  const list=clients.filter(c=>(c.name+c.company+c.phone).toLowerCase().includes(search.toLowerCase()))
+  return <section className="screen"><Header icon={<Users/>} title="Clientes" subtitle="Crear, editar, buscar y eliminar"/>
+    <div className="panel">
+      <Input label="Nombre" value={form.name} onChange={v=>setForm({...form,name:v})}/>
+      <Input label="Empresa / Corredora" value={form.company} onChange={v=>setForm({...form,company:v})}/>
+      <Input label="Teléfono" value={form.phone} onChange={v=>setForm({...form,phone:v})}/>
+      <Input label="Correo" value={form.email} onChange={v=>setForm({...form,email:v})}/>
+      <Input label="Notas" textarea value={form.notes} onChange={v=>setForm({...form,notes:v})}/>
+      <button onClick={submit}><Save/> {form.id?'Actualizar':'Guardar'} cliente</button>
+    </div>
+    <Input label="Buscar cliente" value={search} onChange={setSearch}/>
+    {list.map(c=><div className="item" key={c.id}><b>{c.name}</b><span>{c.company} · {c.phone}</span><p>{c.email}</p><div className="row"><button onClick={()=>edit(c)}><Edit3/> Editar</button><button className="danger" onClick={()=>del(c.id)}><Trash2/> Eliminar</button></div></div>)}
+  </section>
+}
+
+function Properties({clients, properties, saveProperties}){
+  const [form,setForm]=useState(emptyProperty)
+  const submit=()=>{
+    if(!form.clientId) return alert('Selecciona cliente')
+    if(!form.address.trim()) return alert('Ingresa dirección')
+    const item={...form,id:form.id||uid()}
+    const next=form.id?properties.map(p=>p.id===form.id?item:p):[item,...properties]
+    saveProperties(next); setForm(emptyProperty)
+  }
+  const del=(id)=>confirm('¿Eliminar propiedad?') && saveProperties(properties.filter(p=>p.id!==id))
+  return <section className="screen"><Header icon={<Building2/>} title="Propiedades" subtitle="Vinculadas a clientes"/>
+    <div className="panel">
+      <label><span>Cliente</span><select value={form.clientId} onChange={e=>setForm({...form,clientId:e.target.value})}><option value="">Seleccionar</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <Input label="Referencia propiedad" value={form.name} onChange={v=>setForm({...form,name:v})}/>
+      <Input label="Dirección" value={form.address} onChange={v=>setForm({...form,address:v})}/>
+      <label><span>Tipo</span><select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}><option>Bodega</option><option>Local comercial</option><option>Casa</option><option>Departamento</option><option>Industrial</option></select></label>
+      <Input label="Suministro" value={form.supply} onChange={v=>setForm({...form,supply:v})}/>
+      <Input label="Notas" textarea value={form.notes} onChange={v=>setForm({...form,notes:v})}/>
+      <button onClick={submit}><Save/> {form.id?'Actualizar':'Guardar'} propiedad</button>
+    </div>
+    {properties.map(p=><div className="item" key={p.id}><b>{p.name||p.address}</b><span>{clientName(clients,p.clientId)} · {p.type}</span><p>{p.address}<br/>{p.supply}</p><div className="row"><button onClick={()=>setForm(p)}><Edit3/> Editar</button><button className="danger" onClick={()=>del(p.id)}><Trash2/> Eliminar</button></div></div>)}
+  </section>
+}
+
+function Inspection({clients, properties, inspections, saveInspections}){
+  const [form,setForm]=useState(emptyInspection)
+  const available=properties.filter(p=>p.clientId===form.clientId)
+  const setM=(k,v)=>setForm({...form,measurements:{...form.measurements,[k]:v}})
+  const toggle=(k)=>setForm({...form,checks:{...form.checks,[k]:!form.checks[k]}})
+  const submit=()=>{
+    if(!form.clientId) return alert('Selecciona cliente')
+    const item={...form,id:form.id||uid()}
+    saveInspections([item,...inspections])
+    alert('Inspección guardada')
+    setForm(emptyInspection)
+  }
+  return <section className="screen"><Header icon={<ClipboardCheck/>} title="Nueva inspección" subtitle="Lista para usar en terreno"/>
+    <div className="panel">
+      <label><span>Cliente</span><select value={form.clientId} onChange={e=>setForm({...form,clientId:e.target.value,propertyId:''})}><option value="">Seleccionar</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label><span>Propiedad</span><select value={form.propertyId} onChange={e=>setForm({...form,propertyId:e.target.value})}><option value="">Seleccionar</option>{available.map(p=><option key={p.id} value={p.id}>{p.name||p.address}</option>)}</select></label>
+      <Input label="Fecha" type="date" value={form.date} onChange={v=>setForm({...form,date:v})}/>
+      <label><span>Tipo de falla</span><select value={form.fault} onChange={e=>setForm({...form,fault:e.target.value})}><option>Baja de voltaje</option><option>Motor no parte</option><option>Disparo diferencial</option><option>Disparo automático</option><option>Sin energía</option><option>Otro</option></select></label>
+    </div>
+    <div className="panel"><h3>Checklist</h3>{checklist.map(x=><label className="check" key={x}><span>{x}</span><input type="checkbox" checked={!!form.checks[x]} onChange={()=>toggle(x)}/></label>)}</div>
+    <div className="panel"><h3>Mediciones</h3><div className="measureGrid">{measureKeys.map(k=><Input key={k} label={k} type="number" value={form.measurements[k]||''} onChange={v=>setM(k,v)}/>)}</div></div>
+    <div className="panel">
+      <Input label="Diagnóstico" textarea value={form.diagnosis} onChange={v=>setForm({...form,diagnosis:v})}/>
+      <Input label="Recomendaciones" textarea value={form.recommendations} onChange={v=>setForm({...form,recommendations:v})}/>
+      <label><span>Riesgo</span><select value={form.risk} onChange={e=>setForm({...form,risk:e.target.value})}><option>🟢 Bajo</option><option>🟡 Medio</option><option>🟠 Alto</option><option>🔴 Crítico</option></select></label>
+      <button onClick={submit}><Save/> Guardar inspección</button>
+    </div>
+  </section>
+}
+
+function History({clients,properties,inspections}){
+  return <section className="screen"><Header icon={<FileText/>} title="Historial" subtitle="Inspecciones guardadas"/>
+    {inspections.length===0 && <div className="panel">Aún no hay inspecciones guardadas.</div>}
+    {inspections.map(i=><div className="item" key={i.id}><b>{clientName(clients,i.clientId)}</b><span>{propName(properties,i.propertyId)} · {i.date}</span><p>{i.fault} · {i.risk}<br/>{i.diagnosis}</p><button onClick={()=>makePdf(i,clients,properties)}><Download/> Generar PDF</button></div>)}
+  </section>
+}
+
+function makePdf(i,clients,properties){
+  const doc=new jsPDF(); let y=14
+  const lines=[
+    'CYBER ELECTRIC - INFORME TECNICO',
+    `Cliente: ${clientName(clients,i.clientId)}`,
+    `Propiedad: ${propName(properties,i.propertyId)}`,
+    `Fecha: ${i.date}`,
+    `Falla: ${i.fault}`,
+    `Riesgo: ${i.risk}`,
+    '',
+    'Mediciones:',
+    ...measureKeys.map(k=>`${k}: ${i.measurements?.[k]||'-'}`),
+    '',
+    'Checklist:',
+    ...Object.keys(i.checks||{}).filter(k=>i.checks[k]).map(k=>`- ${k}`),
+    '',
+    'Diagnóstico:',
+    i.diagnosis||'-',
+    '',
+    'Recomendaciones:',
+    i.recommendations||'-',
+    '',
+    'Firma tecnico: ____________________',
+    'Firma cliente: ____________________'
   ]
-
-  return <section className="screen">
-    <header className="simpleHeader"><BookOpen/><div><h2>Biblioteca RIC Chile</h2><p>Referencia rápida para terreno</p></div></header>
-    <article className="warningBox">
-      <b>Importante</b>
-      <p>Esta biblioteca es una ayuda rápida. Para trabajos formales usa siempre la fuente oficial SEC/LeyChile y la versión vigente del reglamento.</p>
-    </article>
-    {topics.map(t=><article className="libraryCard" key={t.title}><h3>{t.title}</h3><p>{t.body}</p></article>)}
-  </section>
+  doc.setFontSize(10)
+  lines.forEach(line=>{ doc.text(String(line),15,y); y+=6; if(y>280){doc.addPage();y=14} })
+  doc.save(`CyberElectric_Informe_${i.date}.pdf`)
 }
 
-function calcTri(kw,v,fp,eff){
-  const P=Number(kw), V=Number(v), FP=Number(fp), E=Number(eff)
-  if(!P||!V||!FP||!E)return ''
-  return ((P*1000)/(Math.sqrt(3)*V*FP*E)).toFixed(1)
-}
-function calcMono(kw,v,fp){
-  const P=Number(kw), V=Number(v), FP=Number(fp)
-  if(!P||!V||!FP)return ''
-  return ((P*1000)/(V*FP)).toFixed(1)
-}
+function Technical(){return <section className="screen"><Header icon={<Wrench/>} title="Modo técnico" subtitle="Guía rápida"/><div className="panel"><h3>Baja de voltaje</h3><ol><li>Medir sin carga y con carga.</li><li>Medir corriente por fase.</li><li>Si cae una fase, revisar bornes/conductor/protección.</li><li>Si caen todas, revisar demanda, acometida o corriente de arranque.</li></ol></div></section>}
 
-function StatCard({label,value}){return <article className="statCard"><strong>{value}</strong><span>{label}</span></article>}
-function ModuleCard({icon,title,subtitle,onClick}){return <button className="moduleCard" onClick={onClick}><div className="moduleIcon">{icon}</div><b>{title}</b><span>{subtitle}</span></button>}
-function Placeholder({title,icon,description}){return <section className="screen placeholder"><div className="placeholderIcon">{icon}</div><h2>{title}</h2><p>{description}</p><div className="comingSoon">Módulo en desarrollo</div></section>}
-function TechnicalGuide(){return <section className="screen"><header className="simpleHeader"><Wrench/><div><h2>Modo técnico</h2><p>Guía rápida para terreno</p></div></header><article className="guideCard"><h3>Baja de voltaje al encender maquinaria</h3><ol><li>Medir tensión sin carga: L1-L2, L2-L3, L3-L1 y fase-neutro.</li><li>Medir tensión durante el arranque o funcionamiento de la maquinaria.</li><li>Medir corriente por fase con pinza amperimétrica.</li><li>Comparar con la placa del motor o equipo.</li><li>Revisar bornes, contactores, automáticos, fusibles y empalmes.</li><li>Si cae una sola fase, sospechar conexión floja, conductor o protección.</li><li>Si caen todas, revisar demanda, alimentación, acometida o corriente de arranque.</li></ol></article><article className="guideCard"><h3>EPP mínimo recomendado</h3><p>Casco, lentes, guantes dieléctricos, sobreguantes de cuero, calzado de seguridad, ropa de manga larga y herramientas aisladas.</p></article></section>}
-function BottomNav({tab,setTab}){const items=[['dashboard','Inicio',<Home/>],['inspection','Nuevo',<ClipboardCheck/>],['library','Biblioteca',<BookOpen/>],['calculators','Calc',<Calculator/>],['technical','Técnico',<Wrench/>]];return <nav className="bottomNav five">{items.map(([key,label,icon])=><button key={key} className={tab===key?'active':''} onClick={()=>setTab(key)}>{icon}<span>{label}</span></button>)}</nav>}
+function Header({icon,title,subtitle}){return <header className="simpleHeader">{icon}<div><h2>{title}</h2><p>{subtitle}</p></div></header>}
+function Stat({label,value}){return <article className="statCard"><strong>{value}</strong><span>{label}</span></article>}
+function Card({icon,title,subtitle,onClick}){return <button className="moduleCard" onClick={onClick}><div className="moduleIcon">{icon}</div><b>{title}</b><span>{subtitle}</span></button>}
+function Input({label,value,onChange,type='text',textarea=false}){return <label><span>{label}</span>{textarea?<textarea value={value} onChange={e=>onChange(e.target.value)}/>:<input type={type} value={value} onChange={e=>onChange(e.target.value)}/>}</label>}
+function clientName(clients,id){return clients.find(c=>c.id===id)?.name || 'Sin cliente'}
+function propName(properties,id){return properties.find(p=>p.id===id)?.address || 'Sin propiedad'}
+function BottomNav({tab,setTab}){const items=[['dashboard','Inicio',<Home/>],['inspection','Nuevo',<ClipboardCheck/>],['clients','Clientes',<Users/>],['properties','Prop.',<Building2/>],['history','Historial',<FileText/>]];return <nav className="bottomNav five">{items.map(([k,l,i])=><button key={k} className={tab===k?'active':''} onClick={()=>setTab(k)}>{i}<span>{l}</span></button>)}</nav>}
 
 createRoot(document.getElementById('root')).render(<App/>)
