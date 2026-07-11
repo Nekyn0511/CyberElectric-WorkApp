@@ -379,3 +379,26 @@
     grid-column: 1 / -1;
   }
 }
+.spinIcon {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.missingPhoto {
+  min-height: 140px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #020817;
+  color: var(--muted);
+}
